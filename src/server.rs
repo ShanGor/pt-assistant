@@ -10,7 +10,7 @@ use axum::{
     middleware,
 };
 use axum_server::tls_rustls::RustlsConfig;
-use tracing::{info, warn};
+use tracing::{info, warn, debug};
 use crate::config::ServerConfig;
 
 pub struct Server {
@@ -22,7 +22,7 @@ impl Server {
         Self { config }
     }
 
-    async fn test_endpoint(
+    async fn echo_size_endpoint(
         _headers: HeaderMap,
         body: Bytes,
     ) -> Result<Response, StatusCode> {
@@ -32,14 +32,14 @@ impl Server {
         // Process the input (equivalent to Java code: input + "." + input.length())
         let result = format!("{}.{}", input, input.len());
 
-        info!("Processed request: input length = {}", input.len());
+        debug!("Processed request: input length = {}", input.len());
 
         Ok(result.into_response())
     }
 
     fn create_app() -> Router {
         Router::new()
-            .route("/test", post(Self::test_endpoint))
+            .route("/echo.size", post(Self::echo_size_endpoint))
             .layer(middleware::from_fn(log_request))
     }
 
@@ -135,7 +135,7 @@ async fn log_request(
     let response = next.run(req).await;
 
     let duration = start.elapsed();
-    info!(
+    debug!(
         "api: {} {} {} {:?}",
         method,
         uri,
