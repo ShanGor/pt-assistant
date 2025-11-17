@@ -1,16 +1,6 @@
 # Performance Test Assistant
 
-A simple HTTP/HTTPS server written in Rust that provides an API equivalent to the Java Spring Boot controller shown below:
-
-```java
-@RestController
-public class MainController {
-    @PostMapping(value = "/echo.size", consumes = "text/plain", produces = "text/plain")
-    public String forPerformanceTest(@RequestBody String input) {
-        return input + "." +  input.length();
-    }
-}
-```
+A simple HTTP/HTTPS server written in Rust that facilitates the performance testing of web applications.
 
 ## Features
 
