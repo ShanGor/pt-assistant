@@ -1,7 +1,15 @@
-use std::convert::Infallible;
 use std::fs::File;
 use std::io::Read;
-use warp::Filter;
+use axum::{
+    extract::Request,
+    http::{StatusCode, HeaderMap},
+    response::{IntoResponse, Response},
+    routing::post,
+    Router,
+    body::Bytes,
+    middleware,
+};
+use axum_server::tls_rustls::RustlsConfig;
 use tracing::{info, warn};
 use crate::config::ServerConfig;
 
@@ -14,88 +22,82 @@ impl Server {
         Self { config }
     }
 
-    pub fn create_test_route() -> impl Filter<Extract = impl warp::Reply, Error = warp::Rejection> + Clone {
-        warp::path("test")
-            .and(warp::post())
-            .and(warp::header::<String>("content-type"))
-            .and(warp::body::bytes())
-            .and_then(|content_type: String, body: bytes::Bytes| async move {
-                // Check if content type is text/plain
-                if content_type.to_lowercase() != "text/plain" {
-                    return Ok::<_, Infallible>(
-                        warp::reply::with_status(
-                            "Unsupported Media Type".to_string(),
-                            warp::http::StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                        )
-                    );
-                }
+    async fn test_endpoint(
+        _headers: HeaderMap,
+        body: Bytes,
+    ) -> Result<Response, StatusCode> {
+        // Convert bytes to string
+        let input = String::from_utf8_lossy(&body);
 
-                // Convert bytes to string
-                let input = String::from_utf8_lossy(&body);
+        // Process the input (equivalent to Java code: input + "." + input.length())
+        let result = format!("{}.{}", input, input.len());
 
-                // Process the input (equivalent to Java code: input + "." + input.length())
-                let result = format!("{}.{}", input, input.len());
+        info!("Processed request: input length = {}", input.len());
 
-                info!("Processed request: input length = {}", input.len());
+        Ok(result.into_response())
+    }
 
-                Ok::<_, Infallible>(
-                    warp::reply::with_status(
-                        result,
-                        warp::http::StatusCode::OK,
-                    )
-                )
-            })
-            .map(|reply| {
-                warp::reply::with_header(reply, "content-type", "text/plain")
-            })
+    fn create_app() -> Router {
+        Router::new()
+            .route("/test", post(Self::test_endpoint))
+            .layer(middleware::from_fn(log_request))
     }
 
     pub async fn run(&self) -> Result<(), Box<dyn std::error::Error>> {
-        let test_route = Self::create_test_route();
-        let routes = test_route.with(warp::log("api"));
-
         // Clone config for use in async blocks
         let config = self.config.clone();
         let http_addr = config.http_addr();
         let https_addr = config.https_addr();
 
-        info!("Starting HTTP server on http://{}", http_addr);
-        let routes_http = routes.clone();
-        let http_server = tokio::spawn(async move {
-            warp::serve(routes_http)
-                .run(http_addr)
-                .await;
-        });
-
-        // HTTPS server
-        info!("Starting HTTPS server on https://{}", https_addr);
-
-        // Try to load TLS certificates
-        match self.load_tls_config() {
+        // Try to load TLS certificates first
+        let tls_config = match self.load_tls_config() {
             Ok(()) => {
-                info!("TLS certificates loaded successfully, starting HTTPS server");
-                let cert_path = config.cert_path.clone();
-                let key_path = config.key_path.clone();
-                let https_server = tokio::spawn(async move {
-                    warp::serve(routes)
-                        .tls()
-                        .cert_path(&cert_path)
-                        .key_path(&key_path)
-                        .run(https_addr)
-                        .await;
-                });
-
-                // Wait for both servers
-                tokio::try_join!(http_server, https_server)?;
+                info!("TLS certificates verified, HTTPS will be available");
+                match RustlsConfig::from_pem_file(&config.cert_path, &config.key_path).await {
+                    Ok(rustls_config) => Some(rustls_config),
+                    Err(e) => {
+                        warn!("Failed to load TLS configuration: {}. Only HTTP will be available.", e);
+                        None
+                    }
+                }
             }
             Err(e) => {
-                warn!("Failed to load TLS certificates: {}. HTTPS server not started.", e);
+                warn!("Failed to load TLS certificates: {}. Only HTTP will be available.", e);
                 warn!("To enable HTTPS, ensure certificate files exist at: {} and {}",
-                      self.config.cert_path, self.config.key_path);
-
-                // Only run HTTP server
-                http_server.await?;
+                      config.cert_path, config.key_path);
+                None
             }
+        };
+
+        // Create app for both servers
+        let app = Self::create_app();
+
+        // Start HTTP server
+        info!("Starting HTTP server on http://{}", http_addr);
+        let http_app = app.clone();
+        let http_server = tokio::spawn(async move {
+            axum_server::bind(http_addr)
+                .serve(http_app.into_make_service())
+                .await
+        });
+
+        // Start HTTPS server if TLS is available
+        if let Some(rustls_config) = tls_config {
+            info!("Starting HTTPS server on https://{}", https_addr);
+            let https_server = tokio::spawn(async move {
+                axum_server::bind_rustls(https_addr, rustls_config)
+                    .serve(app.into_make_service())
+                    .await
+            });
+
+            // Wait for both servers
+            let (http_result, https_result) = tokio::try_join!(http_server, https_server)?;
+            info!("HTTP server stopped: {:?}", http_result);
+            info!("HTTPS server stopped: {:?}", https_result);
+        } else {
+            // Only HTTP server
+            let http_result = http_server.await??;
+            info!("HTTP server stopped: {:?}", http_result);
         }
 
         Ok(())
@@ -120,4 +122,26 @@ impl Server {
               self.config.cert_path, self.config.key_path);
         Ok(())
     }
+}
+
+async fn log_request(
+    req: Request,
+    next: axum::middleware::Next,
+) -> Result<Response, StatusCode> {
+    let method = req.method().clone();
+    let uri = req.uri().clone();
+    let start = std::time::Instant::now();
+
+    let response = next.run(req).await;
+
+    let duration = start.elapsed();
+    info!(
+        "api: {} {} {} {:?}",
+        method,
+        uri,
+        response.status(),
+        duration
+    );
+
+    Ok(response)
 }

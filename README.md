@@ -20,6 +20,8 @@ public class MainController {
 - Request logging with tracing
 - Automatic self-signed certificate generation
 - Configurable ports and certificate paths via environment variables
+- Built with **Axum** 0.8.7 - modern, high-performance web framework
+- Future-proof with active maintenance and TLS support
 
 ## API Endpoint
 
@@ -130,20 +132,33 @@ performance-test-assistant/
 
 ## Dependencies
 
-- `tokio`: Async runtime
-- `warp`: Web framework with TLS support
-- `serde`: Serialization/deserialization
-- `tracing`: Structured logging
-- `tracing-subscriber`: Log subscriber implementation
+- `tokio`: Async runtime (1.48.0)
+- `axum`: Modern web framework (0.8.7)
+- `axum-server`: Server utilities with TLS support (0.7.1)
+- `bytes`: Byte manipulation (1.0)
+- `serde`: Serialization/deserialization (1.0)
+- `serde_json`: JSON support (1.0)
+- `tracing`: Structured logging (0.1)
+- `tracing-subscriber`: Log subscriber implementation (0.3)
+
+## Migration Note
+
+This project was successfully migrated from **Warp 0.3** to **Axum 0.8.7** for:
+
+- **Better maintenance**: Axum is an official Tokio project with active development
+- **Modern TLS support**: Native integration with rustls for secure HTTPS
+- **Improved performance**: More efficient request handling
+- **Future-proofing**: Continued support and feature development
 
 ## Performance Considerations
 
 This server is designed for performance testing with the following characteristics:
 
 - Non-blocking async I/O using Tokio
-- Efficient request handling with Warp framework
+- Efficient request handling with Axum framework
 - Minimal processing overhead
 - Support for both HTTP and HTTPS connections
+- Built-in request timing and logging
 
 ## Error Handling
 
