@@ -5,7 +5,7 @@ A simple HTTP/HTTPS server written in Rust that provides an API equivalent to th
 ```java
 @RestController
 public class MainController {
-    @PostMapping(value = "/test", consumes = "text/plain", produces = "text/plain")
+    @PostMapping(value = "/echo.size", consumes = "text/plain", produces = "text/plain")
     public String forPerformanceTest(@RequestBody String input) {
         return input + "." +  input.length();
     }
@@ -16,7 +16,7 @@ public class MainController {
 
 - HTTP server (default port 3030)
 - HTTPS server (default port 3443, requires TLS certificates)
-- Single POST endpoint `/test` that accepts `text/plain` requests
+- Single POST endpoint `/echo.size` that accepts `text/plain` requests
 - Request logging with tracing
 - Automatic self-signed certificate generation
 - Configurable ports and certificate paths via environment variables
@@ -82,6 +82,7 @@ The server supports configuration through environment variables:
 
 2. **Run with default configuration**:
    ```bash
+   export RUST_LOG=info
    cargo run --release
    ```
    - HTTP server on `http://localhost:3030`
