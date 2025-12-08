@@ -4,7 +4,7 @@ use axum::{
     extract::Request,
     http::{StatusCode, HeaderMap},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
     Router,
     body::Bytes,
     middleware,
@@ -37,9 +37,14 @@ impl Server {
         Ok(result.into_response())
     }
 
+    async fn health_endpoint() -> impl IntoResponse {
+        StatusCode::OK
+    }
+
     fn create_app() -> Router {
         Router::new()
             .route("/echo.size", post(Self::echo_size_endpoint))
+            .route("/health", get(Self::health_endpoint))
             .layer(middleware::from_fn(log_request))
     }
 
