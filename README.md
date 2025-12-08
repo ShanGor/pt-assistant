@@ -19,7 +19,7 @@ A simple HTTP/HTTPS server written in Rust that facilitates the performance test
 
 **Request:**
 - Method: POST
-- Path: `/test`
+- Path: `/echo.size`
 - Content-Type: `text/plain`
 - Body: Any plain text
 
@@ -30,7 +30,7 @@ A simple HTTP/HTTPS server written in Rust that facilitates the performance test
 
 **Example:**
 ```bash
-curl -X POST http://localhost:3030/test \
+curl -X POST http://localhost:3030/echo.size \
   -H "Content-Type: text/plain" \
   -d "Hello World"
 ```
@@ -94,14 +94,14 @@ The server supports configuration through environment variables:
 
 Test with HTTP:
 ```bash
-curl -X POST http://localhost:3030/test \
+curl -X POST http://localhost:3030/echo.size \
   -H "Content-Type: text/plain" \
   -d "test message"
 ```
 
 Test with HTTPS (ignore self-signed certificate warning):
 ```bash
-curl -k -X POST https://localhost:3443/test \
+curl -k -X POST https://localhost:3443/echo.size \
   -H "Content-Type: text/plain" \
   -d "test message"
 ```
